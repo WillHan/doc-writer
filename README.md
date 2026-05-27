@@ -1,6 +1,6 @@
-# Doc Writer
+# Toneme
 
-Article Skeleton Forge MVP: a client-side React app for turning an input vector plus reusable rules into a selectable article AST, then exporting minimal JSON or enriched Markdown.
+The DNA of your voice. Toneme is a client-side React app for turning an input vector plus reusable rules into a selectable article flavor tree, then exporting minimal JSON or enriched Markdown.
 
 ## What It Does
 
@@ -10,7 +10,7 @@ Article Skeleton Forge MVP: a client-side React app for turning an input vector 
 | Skeleton model | Single-source JSON AST of point nodes |
 | Metadata | Fixed PVCA score containers with dynamic sub-metadata |
 | Coach | Lightweight feedback ledger from edits/deletes/sentence swaps |
-| Views | Focus Tree, Bird's Eye, Article Sequence |
+| Views | Source tree, design preview, markup view, selected bird's-eye view |
 | Export | Minimal selected JSON and enriched Markdown |
 
 ## Run Locally
