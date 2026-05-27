@@ -217,8 +217,16 @@ function selectedNodes(skeleton: Skeleton) {
   return Object.values(skeleton.nodes).filter((node) => node.selected)
 }
 
-function selectedChildren(skeleton: Skeleton, parentId: string) {
-  return skeleton.nodes[parentId].childrenIds.map((id) => skeleton.nodes[id]).filter((node) => node.selected)
+function selectedDescendants(skeleton: Skeleton, parentId: string, maxDepth = 3, depth = 1): PointNode[] {
+  if (depth > maxDepth) return []
+  const parent = skeleton.nodes[parentId]
+  if (!parent) return []
+  return parent.childrenIds.flatMap((id) => {
+    const node = skeleton.nodes[id]
+    if (!node) return []
+    const descendants = selectedDescendants(skeleton, id, maxDepth, depth + 1)
+    return node.selected ? [node, ...descendants] : descendants
+  })
 }
 
 function exportMarkdown(skeleton: Skeleton) {
@@ -271,15 +279,13 @@ export default function App() {
   const [skeleton, setSkeleton] = useState(() => generateSkeleton(defaults))
   const [leftOpen, setLeftOpen] = useState(true)
   const [focusId, setFocusId] = useState(skeleton.rootId)
-  const [hoverId, setHoverId] = useState(skeleton.rootId)
   const [activeTab, setActiveTab] = useState<Tab>('design')
   const focus = skeleton.nodes[focusId] ?? skeleton.nodes[skeleton.rootId]
-  const hover = skeleton.nodes[hoverId] ?? focus
   const root = skeleton.nodes[skeleton.rootId]
   const sourceCards = Object.values(skeleton.nodes).filter((node) => node.id !== skeleton.rootId)
-  const composition = selectedChildren(skeleton, skeleton.rootId)
+  const composition = selectedDescendants(skeleton, focus.id, 3)
   const markdown = useMemo(() => exportMarkdown(skeleton), [skeleton])
-  const pvca = parsePvca(hover.pvca)
+  const pvca = parsePvca(focus.pvca)
 
   function patchNode(id: string, patch: Partial<PointNode>) {
     setSkeleton((current) => ({
@@ -339,7 +345,6 @@ export default function App() {
         if (!parsed.nodes || !parsed.rootId) throw new Error('Invalid Toneme JSON')
         setSkeleton(parsed)
         setFocusId(parsed.rootId)
-        setHoverId(parsed.rootId)
       } catch {
         window.alert('Import failed: invalid Toneme JSON.')
       }
@@ -421,7 +426,6 @@ export default function App() {
                 const next = generateSkeleton(input)
                 setSkeleton(next)
                 setFocusId(next.rootId)
-                setHoverId(next.rootId)
               }}
             >
               <Sparkles size={16} />
@@ -468,7 +472,7 @@ export default function App() {
         </div>
 
         <div className="tree-list" onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleDrop(false, event)}>
-          <PointCard node={root} depth={0} active={focusId === root.id} onFocus={setFocusId} onHover={setHoverId} />
+          <PointCard node={root} depth={0} active={focusId === root.id} onFocus={setFocusId} />
           {sourceCards.map((node, index) => (
             <PointCard
               key={node.id}
@@ -477,7 +481,6 @@ export default function App() {
               index={index + 1}
               active={focusId === node.id}
               onFocus={setFocusId}
-              onHover={setHoverId}
               onToggle={() => toggleSelected(node.id)}
             />
           ))}
@@ -520,9 +523,9 @@ export default function App() {
 
         {activeTab === 'design' && (
           <section className="composition-view">
-            <article className="hero-point" style={{ '--flavor': colors[root.type] } as React.CSSProperties}>
-              <span>Level 1 · Parent Point</span>
-              <h2>{root.text}</h2>
+            <article className="hero-point" style={{ '--flavor': colors[focus.type] } as React.CSSProperties}>
+              <span>Focused parent point · {focus.id}</span>
+              <h2>{focus.text}</h2>
               <p>{input.goal}</p>
             </article>
 
@@ -533,10 +536,8 @@ export default function App() {
                   className="composition-card"
                   draggable
                   onDragStart={(event) => event.dataTransfer.setData('text/plain', node.id)}
-                  onMouseEnter={() => setHoverId(node.id)}
                   onClick={() => {
                     setFocusId(node.id)
-                    setHoverId(node.id)
                   }}
                   style={{ '--flavor': colors[node.type], '--span': Math.max(1, Math.round(node.wordPct / 20)) } as React.CSSProperties}
                 >
@@ -568,21 +569,21 @@ export default function App() {
 
         {activeTab === 'birdseye' && (
           <section className="selected-map">
-            {selectedNodes(skeleton).map((node, index) => (
+            {selectedNodes(skeleton).map((node) => (
               <button
                 key={node.id}
                 type="button"
-                className="map-node"
-                onClick={() => setFocusId(node.id)}
-                style={
-                  {
-                    '--flavor': colors[node.type],
-                    '--x': `${14 + (index % 4) * 24}%`,
-                    '--y': `${14 + Math.floor(index / 4) * 24}%`,
-                  } as React.CSSProperties
-                }
+                className="map-tile"
+                aria-label={`Preview ${node.text}`}
+                onClick={() => {
+                  setFocusId(node.id)
+                  setActiveTab('design')
+                }}
+                style={{ '--flavor': colors[node.type] } as React.CSSProperties}
               >
-                {index + 1}
+                <span>{labels[node.type]}</span>
+                <strong>{node.text}</strong>
+                <small>{selectedSentence(node)?.text}</small>
               </button>
             ))}
           </section>
@@ -592,15 +593,15 @@ export default function App() {
           <div className="panel-heading">
             <div>
               <strong>Sentences</strong>
-              <span>{labels[hover.type]} · {hover.id}</span>
+              <span>{labels[focus.type]} · {focus.id}</span>
             </div>
           </div>
-          {hover.sentences.map((sentence) => (
+          {focus.sentences.map((sentence) => (
             <button
               key={sentence.id}
               className={sentence.selected ? 'sentence active' : 'sentence'}
               type="button"
-              onClick={() => selectSentence(hover.id, sentence.id)}
+              onClick={() => selectSentence(focus.id, sentence.id)}
             >
               <GripVertical size={14} />
               <span>{sentence.text}</span>
@@ -609,7 +610,7 @@ export default function App() {
         </section>
 
         <section className="inspector-strip">
-          <strong>{labels[hover.type]} metadata</strong>
+          <strong>{labels[focus.type]} metadata</strong>
           <div className="score-row">
             {(Object.keys(scoreLabels) as ScoreKey[]).map((key) => (
               <div key={key}>
@@ -645,7 +646,6 @@ function PointCard({
   index = 1,
   active,
   onFocus,
-  onHover,
   onToggle,
 }: {
   node: PointNode
@@ -653,7 +653,6 @@ function PointCard({
   index?: number
   active: boolean
   onFocus: (id: string) => void
-  onHover: (id: string) => void
   onToggle?: () => void
 }) {
   return (
@@ -661,7 +660,6 @@ function PointCard({
       className={`source-card ${active ? 'active' : ''} ${node.selected ? 'selected' : ''}`}
       draggable={node.id !== 'p0'}
       onDragStart={(event) => event.dataTransfer.setData('text/plain', node.id)}
-      onMouseEnter={() => onHover(node.id)}
       onClick={() => onFocus(node.id)}
       style={{ '--flavor': colors[node.type], '--depth': depth } as React.CSSProperties}
     >
